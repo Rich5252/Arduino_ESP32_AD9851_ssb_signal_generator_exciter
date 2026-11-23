@@ -863,6 +863,10 @@
 #define FAN_LOW_PWM_DEFAULT       150      // Nano FanLowPWM, {R} 0..255
 #define FAN_HOLD_MIN_DEFAULT      3        // Nano FanHoldTime 3 min, {B} minutes
 #define FAN_KICK_MS               500      // full speed this long when starting from off
+// 2026-11-23 (user request): the fan cools the EXTERNAL PA, so it only runs while that PA is enabled ({Q1}).
+// With {Q0} the fan stays off whatever TX or the PA temperature are doing, and a {Q0} part way through the post-TX
+// hold stops it at once. 0 restores the Nano behaviour (fan on any key-down regardless of ExtPAon).
+#define FAN_REQUIRES_EXTPA        1
 
 // ---- {M} mode defaults (mode_defaults.h), 2026-11-11 ----
 // On a CHANGE of {M} mode (and once at boot, for the boot mode USB) the preset below is loaded ('0'-'9' keys,

@@ -7,7 +7,9 @@
  * channel 1 - timer 0 / channel 0 are the RSET envelope PWM at 64 kHz), 8-bit duty in the Nano's units 0..255
  * (255 = fully on). PWM frequency FAN_PWM_HZ (config.h).
  *
- * Behaviour (Nano), evaluated every FAN_SERVICE_MS from loop():
+ * Behaviour, evaluated every FAN_SERVICE_MS from loop(). 2026-11-23: everything below is gated on the EXTERNAL PA
+ * being enabled ({Q1}, FAN_REQUIRES_EXTPA in config.h) - with {Q0} the fan is off whatever TX and the temperature
+ * are doing, and a {Q0} during the post-TX hold stops it at once. The Nano ran the fan on any key-down.
  *   - TX active (sequencer not in RX): full (255).
  *   - after TX: low speed {R} (default 150) for the hold time {B} minutes (default 3), then off;
  *   - PA temperature above FAN_HIGH_TEMP_C (Nano FanHighTemp 38 degC) while the fan runs: full.

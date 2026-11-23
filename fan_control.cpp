@@ -27,6 +27,9 @@
 #ifndef FAN_HOLD_MIN_DEFAULT
 #define FAN_HOLD_MIN_DEFAULT 3
 #endif
+#ifndef FAN_REQUIRES_EXTPA
+#define FAN_REQUIRES_EXTPA  1
+#endif
 
 #define FAN_LEDC_TIMER   LEDC_TIMER_1
 #define FAN_LEDC_CH      LEDC_CHANNEL_1
@@ -81,6 +84,20 @@ void fan_control_service(void)
     uint32_t now = millis();
     if ((uint32_t)(now - s_last_ms) < FAN_SERVICE_MS) return;
     s_last_ms = now;
+
+#if FAN_REQUIRES_EXTPA
+    // 2026-11-23: the fan cools the external PA, so it only runs while that PA is enabled ({Q1}) - see config.h's
+    // FAN_REQUIRES_EXTPA. Everything is held off, including the hot override and a hold already running, and the
+    // TX-start count is resynced so a transmission made while {Q0} cannot kick the fan when {Q1} comes back.
+    if (!tx_extpa_get_on()) {
+        s_hold_active = false;
+        s_was_tx = false;
+        s_kick_until_ms = now;
+        s_tx_starts_seen = tx_start_count();
+        write_duty(0);
+        return;
+    }
+#endif
 
     uint32_t starts = tx_start_count();
     bool tx = (tx_seq_state() != TX_SEQ_RX) || (starts != s_tx_starts_seen);   // also a TX shorter than 250 ms
