@@ -9,13 +9,12 @@ objective was to maximise the capabilities of the ESP32-S3 and AD9851 DDS with
 minimal additional circuitry while creating a high performance SSB signal
 generator.
 
-This repo is the project development phase that will be used to create the 
-final add-in to my TXLink controller.
+Instead of extracting this development code into a dedicated version, to interface to my TXLink plugin for SDRUno, I instead just tidied up the diagnostic code and ported in the necessary code into here from my original Arduino Nano project. So this is now the running TX prime mover in my Ham station. The ESP32 links via USB serial to the SDRUno plugin GUI making a complete tranceiver. See here for the latest version of the plugin.
 
 I make no apology for using Claude AI to assist here with the benefit of
 detailed engineering notes and reports as things evolved.
 
-Current code is fully operational and achieving >33dB IMD performance.
+Current SSB code is fully operational and achieving >33dB IMD performance. 
 
 73, G4AHN
 
