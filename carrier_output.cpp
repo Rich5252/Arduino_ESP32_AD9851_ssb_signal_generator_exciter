@@ -7,6 +7,17 @@
 #if AD9851_ATTACHED
 
 static ad9851_handle_t s_ad9851;
+// 2026-12-04: the AD9851 power-down bit is now the AND of two switches. s_rf_user_enabled is the 'o' command /
+// settings preset (diagnostic override, default ON). s_rf_tx_active is driven by the TX sequencer (tx_control.cpp):
+// powered up when the sequencer leaves RX, powered down when it returns to RX - the original Nano behaviour
+// (PowerDown at end of transmission). Before this the sequencer never touched the bit, so between overs the DDS sat
+// powered at its last frequency - in digital modes that is carrier + the last tone, which leaks through the PA.
+static volatile bool s_rf_user_enabled = true;
+static volatile bool s_rf_tx_active = false;
+static inline void IRAM_ATTR apply_rf_power(void)
+{
+    ad9851_set_output_enabled(s_ad9851, s_rf_user_enabled && s_rf_tx_active);
+}
 static volatile uint32_t s_carrier_hz = CARRIER_NOMINAL_HZ;          // what goes to the chip (before deviation)
 static volatile uint32_t s_carrier_hz_inv = ~(uint32_t)CARRIER_NOMINAL_HZ;   // bitwise complement, canary shadow copy
 
@@ -56,6 +67,7 @@ void carrier_output_init(void)
     };
     ESP_ERROR_CHECK(ad9851_init(&ad_cfg, &s_ad9851));
     ESP_ERROR_CHECK(ad9851_set_clock_cal_ppb(s_ad9851, CARRIER_CAL_PPB) ? ESP_OK : ESP_ERR_INVALID_ARG);
+    apply_rf_power();                       // powered down until the TX sequencer first leaves RX
     ad9851_set_frequency(s_ad9851, s_carrier_hz);
 }
 
@@ -89,12 +101,25 @@ uint32_t IRAM_ATTR carrier_output_set_freq_dev(float delayed_freq_dev_hz)
 
 bool carrier_output_get_rf_enabled(void)
 {
-    return ad9851_get_output_enabled(s_ad9851);
+    return s_rf_user_enabled;               // the 'o' / preset switch, not the live chip state
 }
 
 void carrier_output_set_rf_enabled(bool enable)
 {
-    ad9851_set_output_enabled(s_ad9851, enable);
+    s_rf_user_enabled = enable;
+    apply_rf_power();
+}
+
+void IRAM_ATTR carrier_output_set_tx_active(bool active)
+{
+    if (active == s_rf_tx_active) return;
+    s_rf_tx_active = active;
+    apply_rf_power();                       // reaches the chip on the next ad9851_set_frequency() (every tick)
+}
+
+bool carrier_output_get_dds_powered(void)
+{
+    return ad9851_get_output_enabled(s_ad9851);
 }
 
 void carrier_output_get_profile(ad9851_profile_t *out)

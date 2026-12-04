@@ -1582,11 +1582,13 @@ void setup()
                   ssb_dsp_get_master_gain_db(dsp_state_get_ssb()), MASTER_GAIN_STEP_DB,
                   MASTER_GAIN_FINE_STEP_DB);
 #if AD9851_ATTACHED
-    Serial.printf("Send 'o' to toggle AD9851 RF output on/off (currently %s), "
+    Serial.printf("Send 'o' to allow/block AD9851 RF output (currently %s; DDS powered only while TX is active, "
+                  "now %s), "
                   "'['/']' for relative phase/envelope delay (currently %+.3f samples, ~%+.2fus, "
                   "%.2f/step), or the finer semicolon/apostrophe pair (%.2f/step) - positive delays "
                   "phase, negative delays envelope.\r\n",
-                  carrier_output_get_rf_enabled() ? "ON" : "off",
+                  carrier_output_get_rf_enabled() ? "allowed" : "blocked",
+                  carrier_output_get_dds_powered() ? "powered" : "powered down",
                   relative_delay_get_samples(), relative_delay_get_samples() * 1000000.0f / SAMPLE_RATE_HZ,
                   DELAY_STEP_SAMPLES, DELAY_FINE_STEP_SAMPLES);
 #endif

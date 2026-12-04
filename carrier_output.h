@@ -90,6 +90,12 @@ uint32_t carrier_output_get_freq_hz(void);          // nominal frequency current
 
 bool carrier_output_get_rf_enabled(void);
 void carrier_output_set_rf_enabled(bool enable);
+// 2026-12-04: TX sequencer power switch (tx_control.cpp set_state()): true when leaving RX, false on return to RX.
+// The chip is powered only when this AND carrier_output_set_rf_enabled() are both true. IRAM_ATTR: called from
+// the DSP tick.
+void IRAM_ATTR carrier_output_set_tx_active(bool active);
+// Live chip state (both switches combined), for status lines.
+bool carrier_output_get_dds_powered(void);
 
 // Thin wrapper over ad9851_get_profile() - see ad9851_profile_t (AD9851.h)
 // for what max_prep_us/max_spi_us each cover. Exposed here so

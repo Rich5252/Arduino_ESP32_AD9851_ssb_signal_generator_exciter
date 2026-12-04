@@ -137,13 +137,21 @@ static void write_txout(bool on)
     s_tx_on = on;
 }
 
-static void set_state(tx_seq_state_t st)
+static void IRAM_ATTR set_state(tx_seq_state_t st)
 {
     tx_seq_state_t old = s_state;
     s_state = st;
     s_state_tick = s_tick;
     if (old == TX_SEQ_RX && st != TX_SEQ_RX) s_msg_tx_on = s_msg_tx_on + 1;
     if (old != TX_SEQ_RX && st == TX_SEQ_RX) s_msg_tx_off = s_msg_tx_off + 1;
+#if AD9851_ATTACHED
+    // 2026-12-04 Nano: DDS PowerUp at key-down, PowerDown at end of transmission. Up on RX -> KEYING so the chip
+    // (and its 6x REFCLK PLL) has the whole relay time to settle before RF is gated on in TX; down only once
+    // UNKEYING has finished, i.e. after the envelope edge has ramped to 0 and the {H} hold has expired - so CW
+    // inter-element gaps and digital inter-symbol time are unaffected, only the idle time between overs.
+    if (old == TX_SEQ_RX && st != TX_SEQ_RX) carrier_output_set_tx_active(true);
+    if (old != TX_SEQ_RX && st == TX_SEQ_RX) carrier_output_set_tx_active(false);
+#endif
 }
 
 // Drive every TX-related output to its safe level with plain IDF GPIO calls (no Arduino peripheral manager), taking
@@ -166,6 +174,8 @@ static void force_safe_outputs(void)
     drive_low_as_gpio(AD9851_PIN_RESET, AD9851_RESET_ASSERT_LEVEL);   // DDS held in reset: 0 Hz, no RF
 #endif
     drive_low_as_gpio(RSET_MOD_LEDC_GPIO, 0);                   // envelope PWM node to 0 (BS170 gate off)
+    // (no carrier_output_set_tx_active(false) here: this runs before carrier_output_init() at boot, and the DDS
+    // RESET pin above already silences it on the reboot path)
     s_tx_on = false;
     s_extpa_out = false;
 }

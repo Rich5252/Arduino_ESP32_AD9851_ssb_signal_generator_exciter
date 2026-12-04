@@ -1599,7 +1599,8 @@ void handle_serial_commands(void)
         } else if (c == 'o') {
             bool now_on = !carrier_output_get_rf_enabled();
             carrier_output_set_rf_enabled(now_on);
-            serial_reply("-> AD9851 RF output %s\r\n", now_on ? "ON" : "off (powered down)");
+            serial_reply("-> AD9851 RF output %s\r\n", now_on ? "allowed (DDS powers up when TX is active)"
+                                                                 : "blocked (powered down even in TX)");
 #endif
         } else if (c == 'L') {
             // One-shot FreeRTOS task list - added to directly settle the
