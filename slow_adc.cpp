@@ -160,6 +160,29 @@ static uint32_t carrier_hz(void);   // defined further down
 #endif
 static uint32_t s_temp_fault_streak = 0;   // consecutive averages with the NTC reading open/shorted (-99)
 
+#ifndef TUNE_GUARD_ENABLED
+#define TUNE_GUARD_ENABLED 0
+#endif
+static volatile bool    s_tune_guard = false;
+static volatile int64_t s_tune_guard_end_us = 0;
+
+void slow_adc_tune_guard_set(int seconds)
+{
+    if (seconds <= 0 || !TUNE_GUARD_ENABLED) { s_tune_guard = false; return; }
+#if TUNE_GUARD_ENABLED
+    if (seconds > TUNE_GUARD_MAX_S) seconds = TUNE_GUARD_MAX_S;
+#endif
+    s_tune_guard_end_us = esp_timer_get_time() + (int64_t)seconds * 1000000;
+    s_tune_guard = true;
+}
+
+bool slow_adc_tune_guard_active(void)
+{
+    if (!s_tune_guard) return false;
+    if (esp_timer_get_time() >= s_tune_guard_end_us || tx_mode_get() != TX_MODE_JTTY) { s_tune_guard = false; return false; }
+    return true;
+}
+
 static void check_trips(void)
 {
     slow_adc_reading_t r;
@@ -175,9 +198,17 @@ static void check_trips(void)
     if (!tx_request_get()) return;
 #if SWR_TRIP_ENABLED
     if (s_ch[SLOW_ADC_FWD].kind == CH_ADC2 && s_ch[SLOW_ADC_REV].kind == CH_ADC2) {
-        swr_trip_t t = slow_adc_swr_trip_check(r.fwd_w, r.rev_w, r.swr, s_avg_mv[SLOW_ADC_REV],
-                                               SWR_TRIP_MAX, SWR_TRIP_FWD_MIN_W, SWR_TRIP_REV_SAT_MV);
+        swr_trip_t t;
+#if TUNE_GUARD_ENABLED
+        if (slow_adc_tune_guard_active())
+            t = slow_adc_tune_trip_check(r.fwd_w, r.rev_w, s_avg_mv[SLOW_ADC_REV],
+                                         TUNE_GUARD_FWD_MAX_W, TUNE_GUARD_REV_MAX_W, SWR_TRIP_REV_SAT_MV);
+        else
+#endif
+        t = slow_adc_swr_trip_check(r.fwd_w, r.rev_w, r.swr, s_avg_mv[SLOW_ADC_REV],
+                                    SWR_TRIP_MAX, SWR_TRIP_FWD_MIN_W, SWR_TRIP_REV_SAT_MV);
         if (t != SWR_TRIP_NONE) {
+            slow_adc_tune_guard_set(0);              // a trip always ends the tune guard
             tx_trip(slow_adc_swr_trip_name(t), r.swr, r.fwd_w, r.rev_w, s_avg_mv[SLOW_ADC_REV], r.temp_c);
             return;
         }
@@ -461,6 +492,8 @@ int slow_adc_format_report(char *buf, size_t buf_len) { (void)buf; (void)buf_len
 bool slow_adc_get_reading(slow_adc_reading_t *out) { (void)out; return false; }
 bool slow_adc_report_enabled(void) { return false; }
 void slow_adc_set_report_enabled(bool on) { (void)on; }
+void slow_adc_tune_guard_set(int seconds) { (void)seconds; }
+bool slow_adc_tune_guard_active(void) { return false; }
 bool slow_adc_reads_enabled(void) { return false; }
 void slow_adc_set_reads_enabled(bool on) { (void)on; }
 void slow_adc_format_status(char *buf, size_t buf_len)

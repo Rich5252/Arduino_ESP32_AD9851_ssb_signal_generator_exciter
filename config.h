@@ -843,6 +843,14 @@
 #define SWR_TRIP_MAX              3.0f     // Nano SWRmax
 #define SWR_TRIP_FWD_MIN_W        1.0f     // Nano SWRfwdMin
 #define SWR_TRIP_REV_SAT_MV       3000.0f  // REV pin average at/above this = ADC saturated (top is ~3100 mV)
+// ATU auto-tune guard (2026-12-30): {G<s>} from the plugin's ATU auto-tune swaps the SWR rule above for these
+// power limits for at most <s> seconds (capped at TUNE_GUARD_MAX_S), so a tune can probe bad matches at a few watts,
+// where the SWR bridge reads. Only while the mode is JTTY (the plugin's tune carrier); cleared by {G0}, {D}, any
+// {M}, a trip or the timeout. The REV saturation trip and the temperature trip still apply. 0 = {G} refused.
+#define TUNE_GUARD_ENABLED        1
+#define TUNE_GUARD_FWD_MAX_W      10.0f    // trip if forward goes above this during a tune
+#define TUNE_GUARD_REV_MAX_W      5.0f     // trip if reflected goes above this during a tune
+#define TUNE_GUARD_MAX_S          60       // longest guard one {G} can set
 // PA temperature trip (2026-11-11), same check and action as the SWR trip. Limit set by {T<degC>} (Nano TxMaxTemp),
 // boot default below. While the PA stays at/above the limit every {U} trips again within ~250 ms (the Nano's
 // TxTempLockout flag was set/cleared but never used, so this is the same in effect).

@@ -57,6 +57,11 @@ bool slow_adc_get_reading(slow_adc_reading_t *out);
 bool slow_adc_report_enabled(void);
 void slow_adc_set_report_enabled(bool on);
 
+// ATU auto-tune guard ({G<s>}, config.h TUNE_GUARD_*): seconds 0 clears it, else it is set for min(s, max) seconds.
+// slow_adc_tune_guard_active() is true only while set, not expired and the mode is JTTY.
+void slow_adc_tune_guard_set(int seconds);
+bool slow_adc_tune_guard_active(void);
+
 // Run-time pause of the reads themselves ({K2} pause, {K3} run). Paused = the task is blocked (no wake-ups, no ADC
 // access) and no slow fields are reported. NOTE for later: while paused there is no SWR/temperature data, so the
 // future PA trip must treat "paused" as "no protection".

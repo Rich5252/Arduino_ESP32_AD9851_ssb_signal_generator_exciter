@@ -60,9 +60,14 @@ float slow_adc_ntc_degc(float pin_v, const slow_adc_conv_cfg_t *cfg);
 //   REV_GE_FWD:    forward >= fwd_min_w and reflected >= forward. The Nano's SWR formula returns 0 here, so its
 //                  "SWR > max" test never fired for a total mismatch; treated as infinite SWR.
 //   HIGH:          forward >= fwd_min_w and SWR > swr_max (Nano: SWRfwdMin 1 W, SWRmax 3).
-typedef enum { SWR_TRIP_NONE = 0, SWR_TRIP_HIGH, SWR_TRIP_REV_GE_FWD, SWR_TRIP_REV_SATURATED } swr_trip_t;
+typedef enum { SWR_TRIP_NONE = 0, SWR_TRIP_HIGH, SWR_TRIP_REV_GE_FWD, SWR_TRIP_REV_SATURATED,
+               SWR_TRIP_TUNE_FWD, SWR_TRIP_TUNE_REV } swr_trip_t;
 swr_trip_t slow_adc_swr_trip_check(float fwd_w, float rev_w, float swr, float rev_pin_mv,
                                    float swr_max, float fwd_min_w, float rev_sat_mv);
+// ATU auto-tune guard rule (2026-12-30), used instead of the one above while the tune guard is set ({G}):
+//   REV_SATURATED as above; TUNE_FWD: forward > fwd_max_w; TUNE_REV: reflected > rev_max_w. No SWR limit.
+swr_trip_t slow_adc_tune_trip_check(float fwd_w, float rev_w, float rev_pin_mv,
+                                    float fwd_max_w, float rev_max_w, float rev_sat_mv);
 const char *slow_adc_swr_trip_name(swr_trip_t t);
 
 // PA temperature trip decision (2026-11-11). Nano: TempDeg >= TxMaxTemp (default 54 degC, {T}) -> abort.

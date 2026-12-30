@@ -67,12 +67,23 @@ swr_trip_t slow_adc_swr_trip_check(float fwd_w, float rev_w, float swr, float re
     return SWR_TRIP_NONE;
 }
 
+swr_trip_t slow_adc_tune_trip_check(float fwd_w, float rev_w, float rev_pin_mv,
+                                    float fwd_max_w, float rev_max_w, float rev_sat_mv)
+{
+    if (rev_pin_mv >= rev_sat_mv) return SWR_TRIP_REV_SATURATED;
+    if (fwd_w > fwd_max_w)        return SWR_TRIP_TUNE_FWD;
+    if (rev_w > rev_max_w)        return SWR_TRIP_TUNE_REV;
+    return SWR_TRIP_NONE;
+}
+
 const char *slow_adc_swr_trip_name(swr_trip_t t)
 {
     switch (t) {
     case SWR_TRIP_HIGH:          return "SWR above limit";
     case SWR_TRIP_REV_GE_FWD:    return "reflected >= forward";
     case SWR_TRIP_REV_SATURATED: return "REV input at ADC full scale";
+    case SWR_TRIP_TUNE_FWD:      return "forward above the tune-guard limit";
+    case SWR_TRIP_TUNE_REV:      return "reflected above the tune-guard limit";
     default:                     return "none";
     }
 }

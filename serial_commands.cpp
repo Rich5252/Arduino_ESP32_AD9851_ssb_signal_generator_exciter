@@ -259,8 +259,21 @@ static void duty_override_write_and_reply(void)
 // The Nano echoed them with Serial.print, which on its shared UART reached both the PC and the ATU/filter modules;
 // here they go to the module link only, because the plugin parses no reply to them. Exact matches only, as the
 // Nano's strcmp chain - never arbitrary text. Lower case throughout, so {f} and {b} do not collide with {F} and {B}.
+// 2026-12-30: plus {l<nH>} and {c<pF>} (1-5 digits), the ATU Mk2's direct L / C set commands, used by the plugin's
+// ATU auto-tune. Still strict: the letter, then digits only, so {L50} (TX level) and {C..} (clock) stay with the TX.
 static bool brace_try_atu(const brace_cmd_t *cmd)
 {
+    if ((cmd->letter == 'l' || cmd->letter == 'c') && cmd->arg[0] >= '0' && cmd->arg[0] <= '9') {
+        size_t n = strlen(cmd->arg);
+        if (n > 5) return false;
+        for (size_t i = 0; i < n; i++) if (cmd->arg[i] < '0' || cmd->arg[i] > '9') return false;
+        char setb[8];                                  // letter + up to 5 digits + NUL
+        setb[0] = cmd->letter;
+        memcpy(&setb[1], cmd->arg, n + 1);
+        module_link_send_atu(setb);                    // "{l12345}" = 8 characters, fits its 16-byte buffer
+        serial_reply("-> ATU command %s passed to the modules\r\n", setb);
+        return true;
+    }
     static const char *const k_atu[] = { "+l", "-l", "+c", "-c", "i", "o", "s", "f", "?", "b" };
     char body[4];
     if (strlen(cmd->arg) > 1) return false;        // longest ATU body is 2 characters ("+l"), so body[4] always fits
@@ -413,6 +426,7 @@ static void brace_run_command(const brace_cmd_t *cmd)
                 break;
             }
             tx_request_set(cmd->letter == 'U');
+            if (cmd->letter == 'D') slow_adc_tune_guard_set(0);        // 2026-12-30: TX off ends an ATU tune guard
 #if AD9851_ATTACHED
             if (cmd->letter == 'U') module_link_send_freq_khz(carrier_output_get_freq_hz());   // Nano: {f} on {U}
 #endif
@@ -439,6 +453,7 @@ static void brace_run_command(const brace_cmd_t *cmd)
             }
             // 2026-11-11 mode defaults (mode_defaults.h): only on a CHANGE of mode, so the plugin re-sending the same
             // {M} never undoes live tweaks. Preset first, then tx_mode_set() sets the sideband / audio source.
+            slow_adc_tune_guard_set(0);                                // 2026-12-30: any {M} ends an ATU tune guard
             int loaded = -1;
             bool changed = (val != tx_mode_get());
             if (changed) loaded = mode_defaults_apply(val);
@@ -452,6 +467,33 @@ static void brace_run_command(const brace_cmd_t *cmd)
                           val == TX_MODE_CW ? "{U} + key keys TX (carrier, edges {E}, hold {H})" :
                                               "{U} keys TX directly (mode not generated here)",
                           tx_seq_state_name(), tx_out_get() ? "ON" : "OFF");
+            break;
+        }
+        case 'G': {
+            // 2026-12-30 {G<s>}: ATU auto-tune guard (config.h TUNE_GUARD_*). For up to <s> seconds, and only in JTTY
+            // mode, the SWR trip uses forward / reflected power limits instead of the 3:1 rule; {G0} ends it.
+            const char *a = cmd->arg;
+            int i = 0, val = 0;
+            while (a[i] >= '0' && a[i] <= '9' && i < 4) { val = val * 10 + (a[i] - '0'); i++; }
+            if (i == 0 || a[i] != 0) {
+                serial_reply("-> G needs whole seconds (0 = off). Received '%s' - tune guard %s\r\n", a,
+                              slow_adc_tune_guard_active() ? "on" : "off");
+                break;
+            }
+#if TUNE_GUARD_ENABLED
+            if (val > 0 && tx_mode_get() != TX_MODE_JTTY) {
+                serial_reply("-> tune guard refused: mode must be JTTY (M16) first\r\n");
+                break;
+            }
+            slow_adc_tune_guard_set(val);
+            if (val > 0) serial_reply("-> tune guard ON for %d s: trip at FWD > %.1f W or REV > %.1f W (no SWR limit)\r\n",
+                                      val > TUNE_GUARD_MAX_S ? TUNE_GUARD_MAX_S : val,
+                                      (double)TUNE_GUARD_FWD_MAX_W, (double)TUNE_GUARD_REV_MAX_W);
+            else         serial_reply("-> tune guard off: SWR trip %.1f:1 from %.1f W\r\n",
+                                      (double)SWR_TRIP_MAX, (double)SWR_TRIP_FWD_MIN_W);
+#else
+            serial_reply("-> tune guard not built in (TUNE_GUARD_ENABLED 0)\r\n");
+#endif
             break;
         }
         case 'T': {
@@ -629,7 +671,7 @@ static bool brace_replies_quiet(char letter)
     (void)letter;
     return false;
 #else
-    return diagnostics_get_muted() && letter != 'K';
+    return diagnostics_get_muted() && letter != 'K' && letter != 'G';   // 2026-12-30: {G} always confirms (ATU tune log)
 #endif
 }
 

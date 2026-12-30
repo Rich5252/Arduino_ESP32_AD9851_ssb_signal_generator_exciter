@@ -112,6 +112,15 @@ int main()
     check(T(100, 18, 3050) == SWR_TRIP_REV_SATURATED, "trip: REV at ADC full scale");
     check(T(0, 0, 3100) == SWR_TRIP_REV_SATURATED, "trip: REV saturated with no forward reading");
 
+    // 2026-12-30 ATU tune guard: power limits 10 W / 5 W, no SWR limit; REV saturation still trips
+    auto G = [](float f, float r, float mv) { return slow_adc_tune_trip_check(f, r, mv, 10.0f, 5.0f, 3000.0f); };
+    check(G(5, 4.5f, 2000) == SWR_TRIP_NONE, "tune: SWR ~37 at 5 W allowed");
+    check(G(3, 3, 1500) == SWR_TRIP_NONE, "tune: reflected = forward allowed");
+    check(G(10.5f, 0.1f, 300) == SWR_TRIP_TUNE_FWD, "tune: forward above 10 W");
+    check(G(8, 5.5f, 2500) == SWR_TRIP_TUNE_REV, "tune: reflected above 5 W");
+    check(G(2, 1, 3050) == SWR_TRIP_REV_SATURATED, "tune: REV saturation still trips");
+    check(T(5, 4.5f, 2000) == SWR_TRIP_HIGH, "same reading trips without the guard");
+
     // temperature trip rules
     check(slow_adc_temp_trip_check(40.0f, 54.0f, true) == TEMP_TRIP_NONE, "temp: 40 < 54");
     check(slow_adc_temp_trip_check(54.0f, 54.0f, true) == TEMP_TRIP_OVER, "temp: 54 >= 54 (Nano uses >=)");
