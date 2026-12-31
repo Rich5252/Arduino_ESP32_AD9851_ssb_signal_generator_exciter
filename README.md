@@ -1,5 +1,11 @@
 # SSB prime mover for ham radio SDR transceiver.
 
+For main components see:
+https://github.com/Rich5252/SDRunoPlugin_TXLink_Extended
+https://github.com/Rich5252/Arduino_ESP32_AD9851_ssb_signal_generator_exciter
+https://github.com/Rich5252/TXLink_ATU_Mk2
+https://github.com/Rich5252/Advanced_HamRadio_ATU_Tuning_Algorithms
+
 <img width="510" height="287" alt="SSB_Exciter_G4AHN 1" src="https://github.com/user-attachments/assets/2982b9aa-a960-415a-913b-b35839123f89" />
 <img width="1224" height="689" alt="image" src="https://github.com/user-attachments/assets/314d8428-0574-477a-9eae-5909d1aa02a9" />
 
