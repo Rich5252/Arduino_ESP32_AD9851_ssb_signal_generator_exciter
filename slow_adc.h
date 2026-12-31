@@ -61,6 +61,11 @@ void slow_adc_set_report_enabled(bool on);
 // slow_adc_tune_guard_active() is true only while set, not expired and the mode is JTTY.
 void slow_adc_tune_guard_set(int seconds);
 bool slow_adc_tune_guard_active(void);
+// 2026-12-31: forward / reflected limits in force while the guard is on (config.h defaults until set; clamped to
+// the TUNE_GUARD_*_CEIL_W ceilings). Reset to the defaults whenever the guard ends.
+void  slow_adc_tune_guard_limits(float fwd_w, float rev_w);
+float slow_adc_tune_guard_fwd_w(void);
+float slow_adc_tune_guard_rev_w(void);
 
 // Run-time pause of the reads themselves ({K2} pause, {K3} run). Paused = the task is blocked (no wake-ups, no ADC
 // access) and no slow fields are reported. NOTE for later: while paused there is no SWR/temperature data, so the

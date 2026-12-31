@@ -848,8 +848,12 @@
 // where the SWR bridge reads. Only while the mode is JTTY (the plugin's tune carrier); cleared by {G0}, {D}, any
 // {M}, a trip or the timeout. The REV saturation trip and the temperature trip still apply. 0 = {G} refused.
 #define TUNE_GUARD_ENABLED        1
-#define TUNE_GUARD_FWD_MAX_W      10.0f    // trip if forward goes above this during a tune
-#define TUNE_GUARD_REV_MAX_W      5.0f     // trip if reflected goes above this during a tune
+#define TUNE_GUARD_FWD_MAX_W      10.0f    // trip if forward goes above this during a tune (plain {G<s>})
+#define TUNE_GUARD_REV_MAX_W      5.0f     // trip if reflected goes above this during a tune (plain {G<s>})
+// 2026-12-31 {G<s>,<W>}: the plugin asks for a forward limit of <W> watts (its Tune W x 1.5). Reflected limit is
+// 0.6 x that. Neither can go above these ceilings, whatever is asked (MRF300 pair: SWR 10 at 300 W).
+#define TUNE_GUARD_FWD_CEIL_W     20.0f
+#define TUNE_GUARD_REV_CEIL_W     12.0f
 #define TUNE_GUARD_MAX_S          60       // longest guard one {G} can set
 // PA temperature trip (2026-11-11), same check and action as the SWR trip. Limit set by {T<degC>} (Nano TxMaxTemp),
 // boot default below. While the PA stays at/above the limit every {U} trips again within ~250 ms (the Nano's

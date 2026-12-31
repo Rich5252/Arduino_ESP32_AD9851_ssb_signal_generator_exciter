@@ -472,11 +472,19 @@ static void brace_run_command(const brace_cmd_t *cmd)
         case 'G': {
             // 2026-12-30 {G<s>}: ATU auto-tune guard (config.h TUNE_GUARD_*). For up to <s> seconds, and only in JTTY
             // mode, the SWR trip uses forward / reflected power limits instead of the 3:1 rule; {G0} ends it.
+            // 2026-12-31 {G<s>,<W>}: forward limit <W> watts, reflected 0.6 x <W>, both clamped to the CEIL values.
+            // The reply always gives the limits applied and the external PA state (the plugin checks it).
             const char *a = cmd->arg;
-            int i = 0, val = 0;
+            int i = 0, val = 0, watts = -1;
             while (a[i] >= '0' && a[i] <= '9' && i < 4) { val = val * 10 + (a[i] - '0'); i++; }
-            if (i == 0 || a[i] != 0) {
-                serial_reply("-> G needs whole seconds (0 = off). Received '%s' - tune guard %s\r\n", a,
+            bool ok = (i > 0);
+            if (ok && a[i] == ',') {
+                int j = i + 1, w = 0;
+                while (a[j] >= '0' && a[j] <= '9' && j < i + 4) { w = w * 10 + (a[j] - '0'); j++; }
+                if (j == i + 1 || a[j] != 0) ok = false; else watts = w;
+            } else if (ok && a[i] != 0) ok = false;
+            if (!ok) {
+                serial_reply("-> G needs <seconds>[,<watts>] (0 = off). Received '%s' - tune guard %s\r\n", a,
                               slow_adc_tune_guard_active() ? "on" : "off");
                 break;
             }
@@ -486,9 +494,11 @@ static void brace_run_command(const brace_cmd_t *cmd)
                 break;
             }
             slow_adc_tune_guard_set(val);
-            if (val > 0) serial_reply("-> tune guard ON for %d s: trip at FWD > %.1f W or REV > %.1f W (no SWR limit)\r\n",
+            if (val > 0 && watts > 0) slow_adc_tune_guard_limits((float)watts, 0.6f * (float)watts);
+            if (val > 0) serial_reply("-> tune guard ON for %d s: trip at FWD > %.1f W or REV > %.1f W (no SWR limit), ext PA %s\r\n",
                                       val > TUNE_GUARD_MAX_S ? TUNE_GUARD_MAX_S : val,
-                                      (double)TUNE_GUARD_FWD_MAX_W, (double)TUNE_GUARD_REV_MAX_W);
+                                      (double)slow_adc_tune_guard_fwd_w(), (double)slow_adc_tune_guard_rev_w(),
+                                      tx_extpa_get_on() ? "ON" : "OFF");
             else         serial_reply("-> tune guard off: SWR trip %.1f:1 from %.1f W\r\n",
                                       (double)SWR_TRIP_MAX, (double)SWR_TRIP_FWD_MIN_W);
 #else
