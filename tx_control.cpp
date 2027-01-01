@@ -21,6 +21,7 @@
 #include "driver/gpio.h"
 #include "esp_rom_gpio.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 
 #ifndef TX_LEVEL_SLEW_MS
 #define TX_LEVEL_SLEW_MS          5.0f   // ms for a full-scale level change ({L})
@@ -88,6 +89,11 @@ static digi_out_t     s_digi_out = { 0.0f, false, false };
 static uint32_t       s_digi_key_last = 0;
 static bool           s_digi_key_seen = false;
 static float          s_carrier_freq_hz = 0.0f;
+// 2027-01-01 tune carrier {O}: set from loop(), read by the tick; the time limit is checked in tx_control_service()
+static volatile bool  s_tune_on = false;
+static volatile float s_tune_offset_hz = 0.0f;
+static volatile int64_t s_tune_end_us = 0;
+static volatile uint32_t s_msg_tune_timeout = 0;
 static volatile bool  s_shutdown = false;  // set by the reboot shutdown handler: TX forced off for good
 
 // ---- trip (slow_adc task -> loop message) ----
@@ -225,6 +231,7 @@ bool IRAM_ATTR tx_control_tick(void)
     const int mode = s_mode;
     const bool cw = (mode == TX_MODE_CW);
     const bool digi = digi_mode_is_digital(mode);
+    const bool tune = s_tune_on;                                // {O1}: steady carrier, whatever the mode
     const uint32_t relay = MS_TO_TICKS(TX_SEQ_RELAY_MS);
     const uint32_t edge_ticks = MS_TO_TICKS(s_edge_ms);
     const uint32_t rf_off_wait = edge_ticks + MS_TO_TICKS(TX_SEQ_RF_OFF_MARGIN_MS);
@@ -250,7 +257,11 @@ bool IRAM_ATTR tx_control_tick(void)
 
     // ---- what is wanted ----
     bool want, rf_want;
-    if (cw) {
+    if (tune) {
+        // tune carrier: keyed while TX is on ({U}); RF through the normal relay / edge timing, key and PTT ignored
+        want = s_requested;
+        rf_want = want;
+    } else if (cw) {
         uint32_t hold = MS_TO_TICKS(s_hold_ms);
         if (hold < relay + rf_off_wait) hold = relay + rf_off_wait;   // RF must be down before TXout drops
         bool holding = s_key || s_key_rf || (s_keyup_tick != 0 && now - s_keyup_tick < hold);
@@ -290,7 +301,9 @@ bool IRAM_ATTR tx_control_tick(void)
     }
     write_txout(s_state != TX_SEQ_RX && s_local_pa);
     write_extpaout(s_state != TX_SEQ_RX && s_local_pa && s_extpa_on);   // Nano: ExtPAout with TXout when {Q1}
-    if (digi) {
+    if (tune) {
+        s_carrier_freq_hz = s_tune_offset_hz;                  // dial + offset; the digital generator is not run
+    } else if (digi) {
         // generator: starts once the relay is made (TX), {V} start delay only after a fresh RX -> TX
         digi_tick(s_requested, s_state == TX_SEQ_TX, s_msg_tx_on, &s_digi_out);
         rf_want = s_requested && s_digi_out.rf_on;
@@ -299,15 +312,23 @@ bool IRAM_ATTR tx_control_tick(void)
         s_carrier_freq_hz = 0.0f;
     }
     s_gate = (s_state == TX_SEQ_TX) && rf_want;
-    s_cw_carrier = cw || digi;
-    return cw || digi;
+    s_cw_carrier = tune || cw || digi;
+    return tune || cw || digi;
 }
 
 float IRAM_ATTR tx_carrier_freq_dev_hz(void) { return s_carrier_freq_hz; }
 
 void tx_control_service(void)
 {
-    static uint32_t on_seen = 0, off_seen = 0, ptt_seen = 0, ovf_seen = 0, trip_seen = 0;
+    static uint32_t on_seen = 0, off_seen = 0, ptt_seen = 0, ovf_seen = 0, trip_seen = 0, tto_seen = 0;
+    if (s_tune_on && esp_timer_get_time() >= s_tune_end_us) {   // {O1} time limit (TUNE_CARRIER_MAX_S)
+        s_tune_on = false;
+        s_msg_tune_timeout = s_msg_tune_timeout + 1;
+    }
+    if (tto_seen != s_msg_tune_timeout) {
+        tto_seen = s_msg_tune_timeout;
+        Serial.printf("-> tune carrier off: %d s time limit\r\n", (int)TUNE_CARRIER_MAX_S);
+    }
     if (trip_seen != s_trip_count) {
         trip_seen = s_trip_count;
         Serial.print("{D}{N}\r\n");                                                  // TX off in the UI (Nano)
@@ -352,9 +373,24 @@ void tx_control_service(void)
 
 void tx_request_set(bool on) { s_requested = on; }
 
+void tx_tune_set(bool on, float offset_hz)
+{
+    if (on) {
+        if (offset_hz > TUNE_CARRIER_MAX_OFFSET_HZ) offset_hz = TUNE_CARRIER_MAX_OFFSET_HZ;
+        if (offset_hz < -TUNE_CARRIER_MAX_OFFSET_HZ) offset_hz = -TUNE_CARRIER_MAX_OFFSET_HZ;
+        if (!s_tune_on && digi_mode_is_digital(s_mode)) digi_abort();   // no digital message under the tune carrier
+        s_tune_offset_hz = offset_hz;
+        s_tune_end_us = esp_timer_get_time() + (int64_t)TUNE_CARRIER_MAX_S * 1000000;
+    }
+    s_tune_on = on;
+}
+bool  tx_tune_get(void)       { return s_tune_on; }
+float tx_tune_offset_hz(void) { return s_tune_offset_hz; }
+
 void tx_trip(const char *reason, float swr, float fwd_w, float rev_w, float rev_pin_mv, float temp_c)
 {
     s_requested = false;                       // the tick ramps RF off within {E} ms and drops TXout after it
+    s_tune_on = false;                         // 2027-01-01: and the tune carrier
     digi_abort();                              // Nano: DigiTxOn = false, the digital message stops
     s_trip_reason = reason; s_trip_swr = swr; s_trip_fwd = fwd_w; s_trip_rev = rev_w; s_trip_rev_mv = rev_pin_mv;
     s_trip_temp = temp_c;
@@ -400,6 +436,7 @@ void tx_mode_set(int mode)
         dsp_state_set_audio_source(AUDIO_SRC_TWOTONE);
     }
     if (mode != s_mode) digi_set_mode(mode);                   // Nano: setDigDefaults() on a mode change
+    s_tune_on = false;                                         // 2027-01-01: any {M} ends the tune carrier
     s_mode = mode;
 }
 

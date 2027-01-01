@@ -201,11 +201,13 @@ void slow_adc_tune_guard_set(int seconds)
 bool slow_adc_tune_guard_active(void)
 {
     if (!s_tune_guard) return false;
-    if (esp_timer_get_time() >= s_tune_guard_end_us || tx_mode_get() != TX_MODE_JTTY) {
+    if (esp_timer_get_time() >= s_tune_guard_end_us) {
         s_tune_guard = false; slow_adc_tune_guard_limits(0, 0); return false;
     }
-    return true;
+    return tx_tune_get();            // 2027-01-01: armed across the plugin's {O0}/{O1} gaps, in force only with {O1} on
 }
+
+bool slow_adc_tune_guard_armed(void) { return s_tune_guard && esp_timer_get_time() < s_tune_guard_end_us; }
 
 static void check_trips(void)
 {
@@ -521,6 +523,7 @@ void  slow_adc_tune_guard_limits(float fwd_w, float rev_w) { (void)fwd_w; (void)
 float slow_adc_tune_guard_fwd_w(void) { return 0; }
 float slow_adc_tune_guard_rev_w(void) { return 0; }
 bool slow_adc_tune_guard_active(void) { return false; }
+bool slow_adc_tune_guard_armed(void) { return false; }
 bool slow_adc_reads_enabled(void) { return false; }
 void slow_adc_set_reads_enabled(bool on) { (void)on; }
 void slow_adc_format_status(char *buf, size_t buf_len)

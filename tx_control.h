@@ -71,6 +71,13 @@ void tx_control_service(void);       // loop(): prints {M}/{N} and PTT/key messa
 bool tx_control_tick(void);
 float tx_carrier_freq_dev_hz(void);
 
+// 2027-01-01 {O}: tune carrier (config.h TUNE_CARRIER_*). on: steady carrier at dial + offset_hz through the
+// normal T/R sequencer, in any mode, for up to TUNE_CARRIER_MAX_S (each call restarts the time); off: ramps down.
+// tx_control_service() ends it at the time limit. Also ended by tx_trip() and tx_mode_set().
+void tx_tune_set(bool on, float offset_hz);
+bool tx_tune_get(void);
+float tx_tune_offset_hz(void);
+
 // {U}/{D}
 void tx_request_set(bool on);
 bool tx_request_get(void);

@@ -845,8 +845,9 @@
 #define SWR_TRIP_REV_SAT_MV       3000.0f  // REV pin average at/above this = ADC saturated (top is ~3100 mV)
 // ATU auto-tune guard (2026-12-30): {G<s>} from the plugin's ATU auto-tune swaps the SWR rule above for these
 // power limits for at most <s> seconds (capped at TUNE_GUARD_MAX_S), so a tune can probe bad matches at a few watts,
-// where the SWR bridge reads. Only while the mode is JTTY (the plugin's tune carrier); cleared by {G0}, {D}, any
-// {M}, a trip or the timeout. The REV saturation trip and the temperature trip still apply. 0 = {G} refused.
+// where the SWR bridge reads. 2027-01-01: in force only while the tune carrier ({O1}) is on, in any mode; cleared by
+// {G0}, {D}, any {M}, a trip or the timeout. The REV saturation trip and the temperature trip still apply.
+// 0 = {G} refused.
 #define TUNE_GUARD_ENABLED        1
 #define TUNE_GUARD_FWD_MAX_W      10.0f    // trip if forward goes above this during a tune (plain {G<s>})
 #define TUNE_GUARD_REV_MAX_W      5.0f     // trip if reflected goes above this during a tune (plain {G<s>})
@@ -855,6 +856,11 @@
 #define TUNE_GUARD_FWD_CEIL_W     20.0f
 #define TUNE_GUARD_REV_CEIL_W     12.0f
 #define TUNE_GUARD_MAX_S          60       // longest guard one {G} can set
+// 2027-01-01 tune carrier {O1[,<offset Hz>]} / {O0}: a steady carrier at dial + offset, in whatever mode is set (the
+// mode, its presets and {Y} are not touched), at the {L} / {P} level, for the ATU auto-tune. Needs TX on ({U}); ends
+// on {O0}, {D}, any {M}, a trip, or TUNE_CARRIER_MAX_S after the last {O1}.
+#define TUNE_CARRIER_MAX_S        60
+#define TUNE_CARRIER_MAX_OFFSET_HZ 5000
 // PA temperature trip (2026-11-11), same check and action as the SWR trip. Limit set by {T<degC>} (Nano TxMaxTemp),
 // boot default below. While the PA stays at/above the limit every {U} trips again within ~250 ms (the Nano's
 // TxTempLockout flag was set/cleared but never used, so this is the same in effect).

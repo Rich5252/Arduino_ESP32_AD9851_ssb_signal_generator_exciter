@@ -426,7 +426,10 @@ static void brace_run_command(const brace_cmd_t *cmd)
                 break;
             }
             tx_request_set(cmd->letter == 'U');
-            if (cmd->letter == 'D') slow_adc_tune_guard_set(0);        // 2026-12-30: TX off ends an ATU tune guard
+            if (cmd->letter == 'D') {
+                slow_adc_tune_guard_set(0);                            // 2026-12-30: TX off ends an ATU tune guard
+                tx_tune_set(false, 0.0f);                              // 2027-01-01: and the tune carrier
+            }
 #if AD9851_ATTACHED
             if (cmd->letter == 'U') module_link_send_freq_khz(carrier_output_get_freq_hz());   // Nano: {f} on {U}
 #endif
@@ -470,8 +473,9 @@ static void brace_run_command(const brace_cmd_t *cmd)
             break;
         }
         case 'G': {
-            // 2026-12-30 {G<s>}: ATU auto-tune guard (config.h TUNE_GUARD_*). For up to <s> seconds, and only in JTTY
-            // mode, the SWR trip uses forward / reflected power limits instead of the 3:1 rule; {G0} ends it.
+            // 2026-12-30 {G<s>}: ATU auto-tune guard (config.h TUNE_GUARD_*). For up to <s> seconds, while the tune
+            // carrier {O1} is on (2027-01-01, was: JTTY mode), the SWR trip uses forward / reflected power limits
+            // instead of the 3:1 rule; {G0} ends it.
             // 2026-12-31 {G<s>,<W>}: forward limit <W> watts, reflected 0.6 x <W>, both clamped to the CEIL values.
             // The reply always gives the limits applied and the external PA state (the plugin checks it).
             const char *a = cmd->arg;
@@ -489,13 +493,9 @@ static void brace_run_command(const brace_cmd_t *cmd)
                 break;
             }
 #if TUNE_GUARD_ENABLED
-            if (val > 0 && tx_mode_get() != TX_MODE_JTTY) {
-                serial_reply("-> tune guard refused: mode must be JTTY (M16) first\r\n");
-                break;
-            }
             slow_adc_tune_guard_set(val);
             if (val > 0 && watts > 0) slow_adc_tune_guard_limits((float)watts, 0.6f * (float)watts);
-            if (val > 0) serial_reply("-> tune guard ON for %d s: trip at FWD > %.1f W or REV > %.1f W (no SWR limit), ext PA %s\r\n",
+            if (val > 0) serial_reply("-> tune guard ON for %d s: trip at FWD > %.1f W or REV > %.1f W (no SWR limit) while the tune carrier is on, ext PA %s\r\n",
                                       val > TUNE_GUARD_MAX_S ? TUNE_GUARD_MAX_S : val,
                                       (double)slow_adc_tune_guard_fwd_w(), (double)slow_adc_tune_guard_rev_w(),
                                       tx_extpa_get_on() ? "ON" : "OFF");
@@ -504,6 +504,41 @@ static void brace_run_command(const brace_cmd_t *cmd)
 #else
             serial_reply("-> tune guard not built in (TUNE_GUARD_ENABLED 0)\r\n");
 #endif
+            break;
+        }
+        case 'O': {
+            // 2027-01-01 {O1[,<offset Hz>]} / {O0}: tune carrier for the ATU auto-tune (config.h TUNE_CARRIER_*).
+            // A steady carrier at dial + offset in the current mode, at the {L} / {P} level; mode, presets and {Y}
+            // are left alone. Needs TX on ({U}). The reply gives the frequency, the PA path and the guard state.
+            const char *a = cmd->arg;
+            bool on;
+            long off = 0;
+            if (a[0] == '0' && a[1] == 0) on = false;
+            else if (a[0] == '1' && (a[1] == 0 || a[1] == ',')) {
+                on = true;
+                if (a[1] == ',') {
+                    char *end = nullptr;
+                    off = strtol(a + 2, &end, 10);
+                    if (end == a + 2 || *end != 0 || off > TUNE_CARRIER_MAX_OFFSET_HZ || off < -TUNE_CARRIER_MAX_OFFSET_HZ) {
+                        serial_reply("-> O needs 1[,<offset Hz, +/-%d>] or 0. Received '%s'\r\n", (int)TUNE_CARRIER_MAX_OFFSET_HZ, a);
+                        break;
+                    }
+                }
+            } else {
+                serial_reply("-> O needs 1[,<offset Hz>] or 0. Received '%s'\r\n", a);
+                break;
+            }
+            if (on && !tx_request_get()) {
+                serial_reply("-> tune carrier refused: TX is off (send U first)\r\n");
+                break;
+            }
+            tx_tune_set(on, (float)off);
+            if (on) serial_reply("-> tune carrier ON at %ld Hz (dial %u %+ld), %s PA, level %d%%, guard %s, %d s limit\r\n",
+                                 (long)carrier_output_get_freq_hz() + off, (unsigned)carrier_output_get_freq_hz(), off,
+                                 tx_extpa_get_on() ? "ext" : "local",
+                                 tx_extpa_get_on() ? tx_extpa_get_level() : abs(tx_level_get()),
+                                 slow_adc_tune_guard_armed() ? "armed" : "off", (int)TUNE_CARRIER_MAX_S);
+            else    serial_reply("-> tune carrier off\r\n");
             break;
         }
         case 'T': {
@@ -681,7 +716,7 @@ static bool brace_replies_quiet(char letter)
     (void)letter;
     return false;
 #else
-    return diagnostics_get_muted() && letter != 'K' && letter != 'G';   // 2026-12-30: {G} always confirms (ATU tune log)
+    return diagnostics_get_muted() && letter != 'K' && letter != 'G' && letter != 'O';   // {G} {O}: ATU tune log
 #endif
 }
 

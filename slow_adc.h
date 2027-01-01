@@ -58,9 +58,10 @@ bool slow_adc_report_enabled(void);
 void slow_adc_set_report_enabled(bool on);
 
 // ATU auto-tune guard ({G<s>}, config.h TUNE_GUARD_*): seconds 0 clears it, else it is set for min(s, max) seconds.
-// slow_adc_tune_guard_active() is true only while set, not expired and the mode is JTTY.
+// slow_adc_tune_guard_active() is true only while set, not expired and the tune carrier ({O1}) is on.
 void slow_adc_tune_guard_set(int seconds);
 bool slow_adc_tune_guard_active(void);
+bool slow_adc_tune_guard_armed(void);             // 2027-01-01: set and not expired (active needs the tune carrier too)
 // 2026-12-31: forward / reflected limits in force while the guard is on (config.h defaults until set; clamped to
 // the TUNE_GUARD_*_CEIL_W ceilings). Reset to the defaults whenever the guard ends.
 void  slow_adc_tune_guard_limits(float fwd_w, float rev_w);
