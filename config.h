@@ -860,6 +860,9 @@
 // mode, its presets and {Y} are not touched), at the {L} / {P} level, for the ATU auto-tune. Needs TX on ({U}); ends
 // on {O0}, {D}, any {M}, a trip, or TUNE_CARRIER_MAX_S after the last {O1}.
 #define TUNE_CARRIER_MAX_S        60
+// 2027-01-02: the guard stays in force this long after the tune carrier goes off ({O0}): RF ramps down over {E} ms
+// and the slow ADC averages 250 ms, so the last readings of a bad probe came in after {O0} and tripped the 3:1 rule.
+#define TUNE_GUARD_HOLD_MS        1500
 #define TUNE_CARRIER_MAX_OFFSET_HZ 5000
 // PA temperature trip (2026-11-11), same check and action as the SWR trip. Limit set by {T<degC>} (Nano TxMaxTemp),
 // boot default below. While the PA stays at/above the limit every {U} trips again within ~250 ms (the Nano's

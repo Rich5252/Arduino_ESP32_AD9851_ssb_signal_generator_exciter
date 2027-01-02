@@ -76,6 +76,7 @@ float tx_carrier_freq_dev_hz(void);
 // tx_control_service() ends it at the time limit. Also ended by tx_trip() and tx_mode_set().
 void tx_tune_set(bool on, float offset_hz);
 bool tx_tune_get(void);
+bool tx_tune_recent(uint32_t ms);      // 2027-01-02: tune carrier on, or went off less than ms ago (guard hold)
 float tx_tune_offset_hz(void);
 
 // {U}/{D}

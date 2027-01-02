@@ -94,6 +94,8 @@ static volatile bool  s_tune_on = false;
 static volatile float s_tune_offset_hz = 0.0f;
 static volatile int64_t s_tune_end_us = 0;
 static volatile uint32_t s_msg_tune_timeout = 0;
+static volatile int64_t s_tune_off_us = -100000000;     // when the tune carrier last went off (guard hold)
+static inline void tune_off(void) { if (s_tune_on) s_tune_off_us = esp_timer_get_time(); s_tune_on = false; }
 static volatile bool  s_shutdown = false;  // set by the reboot shutdown handler: TX forced off for good
 
 // ---- trip (slow_adc task -> loop message) ----
@@ -322,7 +324,7 @@ void tx_control_service(void)
 {
     static uint32_t on_seen = 0, off_seen = 0, ptt_seen = 0, ovf_seen = 0, trip_seen = 0, tto_seen = 0;
     if (s_tune_on && esp_timer_get_time() >= s_tune_end_us) {   // {O1} time limit (TUNE_CARRIER_MAX_S)
-        s_tune_on = false;
+        tune_off();
         s_msg_tune_timeout = s_msg_tune_timeout + 1;
     }
     if (tto_seen != s_msg_tune_timeout) {
@@ -382,7 +384,12 @@ void tx_tune_set(bool on, float offset_hz)
         s_tune_offset_hz = offset_hz;
         s_tune_end_us = esp_timer_get_time() + (int64_t)TUNE_CARRIER_MAX_S * 1000000;
     }
-    s_tune_on = on;
+    if (on) s_tune_on = true;
+    else tune_off();
+}
+bool tx_tune_recent(uint32_t ms)
+{
+    return s_tune_on || (esp_timer_get_time() - s_tune_off_us) < (int64_t)ms * 1000;
 }
 bool  tx_tune_get(void)       { return s_tune_on; }
 float tx_tune_offset_hz(void) { return s_tune_offset_hz; }
@@ -390,7 +397,7 @@ float tx_tune_offset_hz(void) { return s_tune_offset_hz; }
 void tx_trip(const char *reason, float swr, float fwd_w, float rev_w, float rev_pin_mv, float temp_c)
 {
     s_requested = false;                       // the tick ramps RF off within {E} ms and drops TXout after it
-    s_tune_on = false;                         // 2027-01-01: and the tune carrier
+    tune_off();                                // 2027-01-01: and the tune carrier
     digi_abort();                              // Nano: DigiTxOn = false, the digital message stops
     s_trip_reason = reason; s_trip_swr = swr; s_trip_fwd = fwd_w; s_trip_rev = rev_w; s_trip_rev_mv = rev_pin_mv;
     s_trip_temp = temp_c;
@@ -436,7 +443,7 @@ void tx_mode_set(int mode)
         dsp_state_set_audio_source(AUDIO_SRC_TWOTONE);
     }
     if (mode != s_mode) digi_set_mode(mode);                   // Nano: setDigDefaults() on a mode change
-    s_tune_on = false;                                         // 2027-01-01: any {M} ends the tune carrier
+    tune_off();                                                // 2027-01-01: any {M} ends the tune carrier
     s_mode = mode;
 }
 

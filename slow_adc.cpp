@@ -204,7 +204,9 @@ bool slow_adc_tune_guard_active(void)
     if (esp_timer_get_time() >= s_tune_guard_end_us) {
         s_tune_guard = false; slow_adc_tune_guard_limits(0, 0); return false;
     }
-    return tx_tune_get();            // 2027-01-01: armed across the plugin's {O0}/{O1} gaps, in force only with {O1} on
+    // 2027-01-01: armed across the plugin's {O0}/{O1} gaps, in force with {O1} on - 2027-01-02: and for
+    // TUNE_GUARD_HOLD_MS after {O0}, while RF ramps down and the 250 ms averages still hold the last probe
+    return tx_tune_recent(TUNE_GUARD_HOLD_MS);
 }
 
 bool slow_adc_tune_guard_armed(void) { return s_tune_guard && esp_timer_get_time() < s_tune_guard_end_us; }
